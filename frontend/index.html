@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NotebookLM-Inspired Study Tool</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f7f7fb; }
+      header { background: #1f2937; color: #fff; padding: 16px; }
+      main { padding: 16px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+      section { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+      h2 { margin-top: 0; }
+      textarea, input, button { width: 100%; padding: 8px; margin: 4px 0; }
+      .dialogue { background: #eef2ff; padding: 8px; border-radius: 6px; min-height: 120px; }
+      ul { padding-left: 20px; }
+      .row { display: flex; gap: 8px; }
+      .row input { flex: 1; }
+      .doc-list { max-height: 200px; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Interactive Study Tool</h1>
+      <p>NotebookLM-style Q&A and video outline.</p>
+    </header>
+    <main>
+      <section>
+        <h2>Ingest Sources</h2>
+        <div class="row">
+          <input id="pdfPath" placeholder="Local PDF path" />
+          <button onclick="ingestPdf()">Add PDF</button>
+        </div>
+        <div class="row">
+          <input id="ytUrl" placeholder="YouTube URL" />
+          <button onclick="ingestYoutube()">Add YouTube</button>
+        </div>
+        <h3>Documents</h3>
+        <div id="docs" class="doc-list"></div>
+      </section>
+      <section>
+        <h2>Dialogue Mode</h2>
+        <textarea id="question" rows="3" placeholder="Ask a question..."></textarea>
+        <div class="row">
+          <input id="docId" placeholder="Document id (optional)" />
+          <button onclick="ask()">Ask</button>
+        </div>
+        <div class="dialogue" id="dialogueBox">Teacher and student turns appear here.</div>
+      </section>
+      <section>
+        <h2>Video Summary</h2>
+        <input id="summaryDocId" placeholder="Document id (optional)" />
+        <button onclick="summarize()">Generate Outline</button>
+        <h3 id="summaryTitle"></h3>
+        <ul id="summaryList"></ul>
+      </section>
+    </main>
+    <script>
+      const api = (path, opts = {}) => fetch(path, opts).then(res => res.json());
+
+      async function loadDocs() {
+        const docs = await api('/api/documents');
+        const container = document.getElementById('docs');
+        container.innerHTML = docs.map(d => `<div><strong>${d.id}</strong> - ${d.title} (${d.source_type})</div>`).join('');
+      }
+
+      async function ingestPdf() {
+        const path = document.getElementById('pdfPath').value;
+        if (!path) return alert('Provide a PDF path');
+        await api(`/api/ingest/pdf?path=${encodeURIComponent(path)}`, { method: 'POST' });
+        loadDocs();
+      }
+
+      async function ingestYoutube() {
+        const url = document.getElementById('ytUrl').value;
+        if (!url) return alert('Provide a YouTube URL');
+        await api(`/api/ingest/youtube?url=${encodeURIComponent(url)}`, { method: 'POST' });
+        loadDocs();
+      }
+
+      async function ask() {
+        const question = document.getElementById('question').value;
+        const docId = document.getElementById('docId').value || null;
+        if (!question) return alert('Ask something first.');
+        const payload = { question, document_id: docId ? Number(docId) : null };
+        const res = await api('/api/qa', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        document.getElementById('dialogueBox').innerText = `Teacher: ${res.teacher_turn}\n\nStudent: ${res.student_turn}`;
+      }
+
+      async function summarize() {
+        const docId = document.getElementById('summaryDocId').value || null;
+        const payload = { document_id: docId ? Number(docId) : null };
+        const res = await api('/api/video-summary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        document.getElementById('summaryTitle').innerText = res.title;
+        document.getElementById('summaryList').innerHTML = res.bullets.map(b => `<li>${b}</li>`).join('');
+      }
+
+      loadDocs();
+    </script>
+  </body>
+</html>
+
